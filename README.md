@@ -2,7 +2,7 @@
 
 A web app for South African students to keep track of their **bursary, internship, vacation work and graduate programme applications**: where they applied, what the deadlines are, and how far each application has got.
 
-> Status: in active development. Accounts, login and the applications API are working, with a simple web dashboard. A React frontend, email deadline reminders and AWS deployment are next (see [Roadmap](#roadmap)).
+> Status: in active development. Accounts, login, the applications API, email deadline reminders and a React frontend are working. AWS deployment is next (see [Roadmap](#roadmap)).
 
 ## Why
 
@@ -12,7 +12,8 @@ Final-year students apply to dozens of programmes, each with its own deadline, p
 
 | Layer | Technology |
 |---|---|
-| Language | Java 25 |
+| Language | Java 25, JavaScript |
+| Frontend | React 19, Vite |
 | Framework | Spring Boot 4 (Web MVC, Data JPA, Validation, Security, Mail, Scheduling) |
 | Database | PostgreSQL 19 |
 | Build | Maven (wrapper included) |
@@ -77,7 +78,17 @@ Allowed `type` values: `BURSARY`, `INTERNSHIP`, `GRADUATE_PROGRAMME`, `VACATION_
    ```bash
    ./mvnw spring-boot:run
    ```
-4. Open `http://localhost:8080`, sign up and log in.
+4. Open `http://localhost:8080`, sign up and log in (simple built-in page).
+
+**React frontend:** with the API running, open a second terminal (needs Node.js):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Then open `http://localhost:5173`. Vite passes every `/api` request on to Spring Boot on port 8080, so the login cookie works without any CORS setup.
 
 **Email reminders (optional):** create a file called `local.properties` in the project folder (it is git-ignored) with a Gmail address and a Gmail [app password](https://myaccount.google.com/apppasswords):
 
@@ -108,6 +119,12 @@ src/main/java/com/mutshidzi/apptrack/
     ├── JobApplication.java           # entity: one application (database table)
     ├── JobApplicationRepository.java # database access (Spring Data JPA)
     └── JobApplicationController.java # REST API
+
+frontend/src/
+├── api.js                            # every call to the Spring Boot API
+├── App.jsx                           # shows login or the dashboard
+└── components/                       # AuthForm, Dashboard, Stats, AddForm,
+                                      # Reminders, ApplicationsTable
 ```
 
 ## Roadmap
@@ -117,8 +134,8 @@ src/main/java/com/mutshidzi/apptrack/
 - [x] Unit tests for the API
 - [x] User accounts and login (Spring Security) so each user only sees their own applications
 - [x] Simple web dashboard
-- [ ] React frontend: list, add, edit, change status
-- [ ] Dashboard: counts per status, next 5 deadlines
+- [x] React frontend: log in, list, add, change status, delete
+- [x] Dashboard: counts per status, deadlines due in 7 days
 - [x] Email reminders 7 days and 1 day before a deadline
 - [ ] Deploy to AWS (Elastic Beanstalk + RDS)
 
