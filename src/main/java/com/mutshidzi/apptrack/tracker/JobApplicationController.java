@@ -1,5 +1,7 @@
 package com.mutshidzi.apptrack.tracker;
 
+import com.mutshidzi.apptrack.user.AppUser;
+import com.mutshidzi.apptrack.user.AppUserRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,51 +13,64 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.security.Principal;
 import java.util.List;
 
 /**
- * The web API for applications. Every address starts with /api/applications.
+ * The web API for applications. Every address starts with /api/applications,
+ * needs a logged-in user (see SecurityConfig), and only touches that user's own applications.
  *
- *   GET    /api/applications        list all (soonest deadline first)
- *   GET    /api/applications/{id}   get one
+ *   GET    /api/applications        list mine (soonest deadline first)
+ *   GET    /api/applications/{id}   get one of mine
  *   POST   /api/applications        add one
- *   PUT    /api/applications/{id}   update one
- *   DELETE /api/applications/{id}   delete one
+ *   PUT    /api/applications/{id}   update one of mine
+ *   DELETE /api/applications/{id}   delete one of mine
  */
 @RestController
 @RequestMapping("/api/applications")
 public class JobApplicationController {
 
     private final JobApplicationRepository repository;
+    private final AppUserRepository users;
 
-    // Spring passes in the repository automatically (dependency injection).
-    public JobApplicationController(JobApplicationRepository repository) {
+    public JobApplicationController(JobApplicationRepository repository, AppUserRepository users) {
         this.repository = repository;
+        this.users = users;
+    }
+
+    /** Spring passes in the logged-in user as a Principal; its name is their email. */
+    private AppUser currentUser(Principal principal) {
+        return users.findByEmailIgnoreCase(principal.getName())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     }
 
     @GetMapping
-    public List<JobApplication> list() {
-        return repository.findAllByOrderByDeadlineAsc();
+    public List<JobApplication> list(Principal principal) {
+        return repository.findAllByOwnerOrderByDeadlineAsc(currentUser(principal));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<JobApplication> get(@PathVariable Long id) {
-        return repository.findById(id)
+    public ResponseEntity<JobApplication> get(@PathVariable Long id, Principal principal) {
+        return repository.findByIdAndOwner(id, currentUser(principal))
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
-    public ResponseEntity<JobApplication> create(@Valid @RequestBody JobApplication application) {
+    public ResponseEntity<JobApplication> create(@Valid @RequestBody JobApplication application,
+                                                 Principal principal) {
+        application.setOwner(currentUser(principal));
         JobApplication saved = repository.save(application);
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<JobApplication> update(@PathVariable Long id,
-                                                 @Valid @RequestBody JobApplication changes) {
-        return repository.findById(id)
+                                                 @Valid @RequestBody JobApplication changes,
+                                                 Principal principal) {
+        return repository.findByIdAndOwner(id, currentUser(principal))
                 .map(existing -> {
                     existing.setCompany(changes.getCompany());
                     existing.setProgramme(changes.getProgramme());
@@ -70,11 +85,12 @@ public class JobApplicationController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        if (!repository.existsById(id)) {
-            return ResponseEntity.notFound().build();
-        }
-        repository.deleteById(id);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<Void> delete(@PathVariable Long id, Principal principal) {
+        return repository.findByIdAndOwner(id, currentUser(principal))
+                .map(existing -> {
+                    repository.delete(existing);
+                    return ResponseEntity.noContent().<Void>build();
+                })
+                .orElse(ResponseEntity.notFound().build());
     }
 }

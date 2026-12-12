@@ -2,7 +2,7 @@
 
 A web app for South African students to keep track of their **bursary, internship, vacation work and graduate programme applications**: where they applied, what the deadlines are, and how far each application has got.
 
-> Status: in active development. The REST API for applications is working; login, a React frontend, email deadline reminders and AWS deployment are next (see [Roadmap](#roadmap)).
+> Status: in active development. Accounts, login and the applications API are working, with a simple web dashboard. A React frontend, email deadline reminders and AWS deployment are next (see [Roadmap](#roadmap)).
 
 ## Why
 
@@ -13,13 +13,16 @@ Final-year students apply to dozens of programmes, each with its own deadline, p
 | Layer | Technology |
 |---|---|
 | Language | Java 25 |
-| Framework | Spring Boot 4 (Web MVC, Data JPA, Validation) |
+| Framework | Spring Boot 4 (Web MVC, Data JPA, Validation, Security) |
 | Database | PostgreSQL 19 |
 | Build | Maven (wrapper included) |
 | Tests | JUnit 5, Mockito |
 
 ## Features (so far)
 
+- Sign up and log in; passwords are stored as BCrypt hashes, never as plain text
+- Each user sees and changes only their own applications
+- Web dashboard at `http://localhost:8080`: stats, add form, status dropdown, days-left warnings
 - Add, list, view, update and delete applications through a REST API
 - Each application stores company, programme, type, link, deadline, status and notes
 - Status pipeline: `NOT_APPLIED` → `APPLIED` → `ASSESSMENT` → `INTERVIEW` → `OFFER` / `REJECTED`
@@ -29,7 +32,15 @@ Final-year students apply to dozens of programmes, each with its own deadline, p
 
 ## API
 
-Base URL: `http://localhost:8080/api/applications`
+All `/api/applications` endpoints need a logged-in user (session cookie).
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/auth/register` | Create an account (JSON: `email`, `name`, `password`) |
+| POST | `/api/auth/login` | Log in (form fields: `email`, `password`) |
+| POST | `/api/auth/logout` | Log out |
+| GET | `/api/auth/me` | The logged-in user |
+
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -39,10 +50,12 @@ Base URL: `http://localhost:8080/api/applications`
 | PUT | `/api/applications/{id}` | Update an application |
 | DELETE | `/api/applications/{id}` | Delete an application |
 
-Example: add an application
+Example: log in, then add an application (the cookie file keeps you logged in between calls)
 
 ```bash
-curl -X POST localhost:8080/api/applications \
+curl -c cookies.txt -X POST localhost:8080/api/auth/login -d "email=you@example.com&password=yourpassword"
+
+curl -b cookies.txt -X POST localhost:8080/api/applications \
   -H "Content-Type: application/json" \
   -d '{"company":"Standard Bank","programme":"IT Graduate Programme 2027","type":"GRADUATE_PROGRAMME","deadline":"2027-03-31","status":"NOT_APPLIED"}'
 ```
@@ -62,7 +75,7 @@ Allowed `type` values: `BURSARY`, `INTERNSHIP`, `GRADUATE_PROGRAMME`, `VACATION_
    ```bash
    ./mvnw spring-boot:run
    ```
-4. Open `http://localhost:8080/api/applications`.
+4. Open `http://localhost:8080`, sign up and log in.
 
 The table is created automatically on first start.
 
@@ -79,6 +92,8 @@ The controller tests use Mockito, so they don't need the database. The applicati
 ```
 src/main/java/com/mutshidzi/apptrack/
 ├── ApptrackApplication.java          # app entry point
+├── security/                         # login rules, password hashing
+├── user/                             # accounts, sign-up endpoint
 └── tracker/
     ├── JobApplication.java           # entity: one application (database table)
     ├── JobApplicationRepository.java # database access (Spring Data JPA)
@@ -90,7 +105,8 @@ src/main/java/com/mutshidzi/apptrack/
 - [x] Spring Boot + PostgreSQL setup
 - [x] Applications REST API
 - [x] Unit tests for the API
-- [ ] User accounts and login (Spring Security) so each user only sees their own applications
+- [x] User accounts and login (Spring Security) so each user only sees their own applications
+- [x] Simple web dashboard
 - [ ] React frontend: list, add, edit, change status
 - [ ] Dashboard: counts per status, next 5 deadlines
 - [ ] Email reminders 7 days and 1 day before a deadline

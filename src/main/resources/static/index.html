@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AppTrack – Application Tracker</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, system-ui, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:24px 32px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:24px; } header h1 span { color:var(--accent); }
+  header p { margin:0; color:var(--muted); }
+  main { max-width:1100px; margin:0 auto; padding:24px 32px; display:grid; gap:24px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .stat b { display:block; font-size:26px; } .stat small { color:var(--muted); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; }
+  section h2 { margin:0 0 14px; font-size:18px; }
+  form { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; align-items:end; }
+  label { display:grid; gap:6px; font-size:13px; color:var(--muted); }
+  input, select, textarea { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font:inherit; }
+  button { background:var(--accent); color:#04263b; border:0; border-radius:8px; padding:10px 16px; font-weight:600; cursor:pointer; }
+  button.ghost { background:transparent; color:#fca5a5; border:1px solid #7f1d1d; padding:6px 10px; font-weight:500; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--muted); font-weight:500; }
+  .pill { padding:3px 8px; border-radius:999px; font-size:12px; background:#334155; }
+  .soon { color:#fbbf24; } .late { color:#f87171; }
+  .empty { color:var(--muted); padding:16px 0; }
+  #msg { min-height:20px; font-size:13px; }
+  .err { color:#f87171; } .ok { color:#4ade80; }
+  a { color:var(--accent); }
+  .user { margin-left:auto; display:flex; gap:12px; align-items:center; color:var(--muted); font-size:14px; }
+  #auth { max-width:420px; margin:48px auto; }
+  #auth form { grid-template-columns:1fr; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .tabs button { background:transparent; color:var(--muted); border:1px solid var(--line); }
+  .tabs button.on { background:var(--accent); color:#04263b; border-color:var(--accent); }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>App<span>Track</span></h1>
+  <p>Bursary, internship &amp; graduate programme tracker</p>
+  <div class="user hidden" id="user"><span id="userName"></span><button class="ghost" id="logout">Log out</button></div>
+</header>
+
+<section id="auth" class="hidden">
+  <div class="tabs">
+    <button type="button" id="tabLogin" class="on">Log in</button>
+    <button type="button" id="tabRegister">Sign up</button>
+  </div>
+  <form id="authForm">
+    <label id="nameField" class="hidden">Name<input name="name" maxlength="100" autocomplete="name"></label>
+    <label>Email<input name="email" type="email" required autocomplete="email"></label>
+    <label>Password<input name="password" type="password" required minlength="8" autocomplete="current-password"></label>
+    <button type="submit" id="authBtn">Log in</button>
+  </form>
+  <div id="authMsg" style="margin-top:12px;font-size:13px"></div>
+</section>
+
+<main id="app" class="hidden">
+  <div class="stats" id="stats"></div>
+
+  <section>
+    <h2>Add an application</h2>
+    <form id="form">
+      <label>Company *<input name="company" required maxlength="150" placeholder="e.g. Standard Bank"></label>
+      <label>Programme *<input name="programme" required maxlength="200" placeholder="e.g. IT Graduate Programme 2027"></label>
+      <label>Type *
+        <select name="type" required>
+          <option value="BURSARY">Bursary</option>
+          <option value="INTERNSHIP">Internship</option>
+          <option value="GRADUATE_PROGRAMME">Graduate programme</option>
+          <option value="VACATION_WORK">Vacation work</option>
+        </select>
+      </label>
+      <label>Deadline *<input name="deadline" type="date" required></label>
+      <label>Link<input name="link" type="url" placeholder="https://..."></label>
+      <button type="submit">Add</button>
+    </form>
+    <div id="msg"></div>
+  </section>
+
+  <section>
+    <h2>My applications <small style="color:var(--muted);font-weight:400">(soonest deadline first)</small></h2>
+    <div id="list"></div>
+  </section>
+</main>
+
+<script>
+const API = "/api/applications";
+const STATUSES = ["NOT_APPLIED","APPLIED","ASSESSMENT","INTERVIEW","OFFER","REJECTED"];
+const nice = s => s.toLowerCase().replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function daysLeft(dateStr) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  return Math.round((new Date(dateStr + "T00:00:00") - today) / 86400000);
+}
+
+async function load() {
+  const res = await fetch(API);
+  if (res.status === 401) { showAuth(); return; }
+  const apps = await res.json();
+
+  const count = st => apps.filter(a => a.status === st).length;
+  document.getElementById("stats").innerHTML = [
+    ["Total", apps.length],
+    ["Applied", count("APPLIED")],
+    ["Interviews", count("INTERVIEW")],
+    ["Offers", count("OFFER")],
+    ["Due in 7 days", apps.filter(a => { const d = daysLeft(a.deadline); return d >= 0 && d <= 7; }).length]
+  ].map(([label, n]) => `<div class="stat"><b>${n}</b><small>${label}</small></div>`).join("");
+
+  if (!apps.length) {
+    document.getElementById("list").innerHTML = '<p class="empty">No applications yet. Add your first one above.</p>';
+    return;
+  }
+
+  document.getElementById("list").innerHTML = `
+    <table>
+      <thead><tr><th>Company</th><th>Programme</th><th>Type</th><th>Deadline</th><th>Status</th><th></th></tr></thead>
+      <tbody>${apps.map(a => {
+        const d = daysLeft(a.deadline);
+        const when = d < 0 ? `<span class="late">closed</span>` : d <= 7 ? `<span class="soon">${d} days left</span>` : `${d} days left`;
+        const company = a.link ? `<a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.company)}</a>` : esc(a.company);
+        return `<tr>
+          <td>${company}</td>
+          <td>${esc(a.programme)}</td>
+          <td><span class="pill">${nice(a.type)}</span></td>
+          <td>${esc(a.deadline)}<br><small>${when}</small></td>
+          <td><select data-id="${a.id}" class="status">${STATUSES.map(s =>
+              `<option value="${s}" ${s === a.status ? "selected" : ""}>${nice(s)}</option>`).join("")}</select></td>
+          <td><button class="ghost" data-del="${a.id}">Delete</button></td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>`;
+  window._apps = apps;
+}
+
+document.getElementById("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  if (!data.link) delete data.link;
+  data.status = "NOT_APPLIED";
+  const res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const msg = document.getElementById("msg");
+  if (res.ok) { msg.className = "ok"; msg.textContent = "Added."; e.target.reset(); load(); }
+  else { msg.className = "err"; msg.textContent = "Could not add it. Check the required fields."; }
+});
+
+document.getElementById("list").addEventListener("change", async e => {
+  if (!e.target.classList.contains("status")) return;
+  const app = window._apps.find(a => a.id == e.target.dataset.id);
+  await fetch(`${API}/${app.id}`, { method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ company: app.company, programme: app.programme, type: app.type,
+      link: app.link, deadline: app.deadline, notes: app.notes, status: e.target.value }) });
+  load();
+});
+
+document.getElementById("list").addEventListener("click", async e => {
+  const id = e.target.dataset.del;
+  if (!id || !confirm("Delete this application?")) return;
+  await fetch(`${API}/${id}`, { method: "DELETE" });
+  load();
+});
+
+// ---------- Login / sign-up ----------
+let mode = "login";
+const $ = id => document.getElementById(id);
+
+function showAuth() {
+  $("auth").classList.remove("hidden"); $("app").classList.add("hidden"); $("user").classList.add("hidden");
+}
+function showApp(me) {
+  $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); $("user").classList.remove("hidden");
+  $("userName").textContent = me.name + " (" + me.email + ")";
+  load();
+}
+function setMode(m) {
+  mode = m;
+  $("tabLogin").classList.toggle("on", m === "login");
+  $("tabRegister").classList.toggle("on", m === "register");
+  $("nameField").classList.toggle("hidden", m === "login");
+  $("nameField").querySelector("input").required = m === "register";
+  $("authBtn").textContent = m === "login" ? "Log in" : "Create account";
+  $("authMsg").textContent = "";
+}
+$("tabLogin").onclick = () => setMode("login");
+$("tabRegister").onclick = () => setMode("register");
+
+async function logIn(email, password) {
+  return fetch("/api/auth/login", { method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ email, password }) });
+}
+
+$("authForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const msg = $("authMsg"); msg.className = ""; msg.textContent = "Please wait...";
+  if (mode === "register") {
+    const r = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: f.email, name: f.name, password: f.password }) });
+    if (!r.ok) {
+      msg.className = "err";
+      msg.textContent = r.status === 409 ? "That email already has an account. Log in instead."
+                                         : "Check your details: valid email, name, and a password of at least 8 characters.";
+      return;
+    }
+  }
+  const r = await logIn(f.email, f.password);
+  if (!r.ok) { msg.className = "err"; msg.textContent = "Wrong email or password."; return; }
+  e.target.reset(); msg.textContent = "";
+  start();
+});
+
+$("logout").onclick = async () => { await fetch("/api/auth/logout", { method: "POST" }); showAuth(); };
+
+async function start() {
+  const r = await fetch("/api/auth/me");
+  if (r.ok) showApp(await r.json()); else showAuth();
+}
+
+start();
+</script>
+</body>
+</html>
