@@ -32,3 +32,6 @@ build/
 ### VS Code ###
 .vscode/
 cookies.txt
+
+# Private settings (email password) - never commit
+local.properties

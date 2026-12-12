@@ -84,6 +84,13 @@
     <div id="msg"></div>
   </section>
 
+  <section style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+    <div style="flex:1;min-width:240px"><h2 style="margin:0 0 4px">Deadline reminders</h2>
+      <small style="color:var(--muted)">Every morning at 08:00 you get an email when a "Not applied" deadline is 7 days or 1 day away.</small></div>
+    <button type="button" id="remindNow">Email me my upcoming deadlines</button>
+    <div id="remindMsg" style="width:100%;font-size:13px"></div>
+  </section>
+
   <section>
     <h2>My applications <small style="color:var(--muted);font-weight:400">(soonest deadline first)</small></h2>
     <div id="list"></div>
@@ -224,6 +231,16 @@ async function start() {
   const r = await fetch("/api/auth/me");
   if (r.ok) showApp(await r.json()); else showAuth();
 }
+
+// ---------- Reminders ----------
+document.getElementById("remindNow").onclick = async () => {
+  const msg = document.getElementById("remindMsg"); msg.className = ""; msg.textContent = "Sending...";
+  const r = await fetch("/api/reminders/send-now", { method: "POST" });
+  const data = await r.json().catch(() => ({}));
+  if (r.ok && data.applications > 0) { msg.className = "ok"; msg.textContent = `Sent to ${data.sentTo}: ${data.applications} deadline(s) in the next 7 days.`; }
+  else if (r.ok) { msg.className = "ok"; msg.textContent = "Nothing due in the next 7 days, so no email was sent."; }
+  else { msg.className = "err"; msg.textContent = data.error || "Something went wrong."; }
+};
 
 start();
 </script>

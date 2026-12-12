@@ -13,7 +13,7 @@ Final-year students apply to dozens of programmes, each with its own deadline, p
 | Layer | Technology |
 |---|---|
 | Language | Java 25 |
-| Framework | Spring Boot 4 (Web MVC, Data JPA, Validation, Security) |
+| Framework | Spring Boot 4 (Web MVC, Data JPA, Validation, Security, Mail, Scheduling) |
 | Database | PostgreSQL 19 |
 | Build | Maven (wrapper included) |
 | Tests | JUnit 5, Mockito |
@@ -24,6 +24,7 @@ Final-year students apply to dozens of programmes, each with its own deadline, p
 - Each user sees and changes only their own applications
 - Web dashboard at `http://localhost:8080`: stats, add form, status dropdown, days-left warnings
 - Add, list, view, update and delete applications through a REST API
+- Email reminders: a scheduled job runs every morning at 08:00 (SAST) and emails each user about "Not applied" deadlines 7 days and 1 day away; users can also request a summary on demand
 - Each application stores company, programme, type, link, deadline, status and notes
 - Status pipeline: `NOT_APPLIED` → `APPLIED` → `ASSESSMENT` → `INTERVIEW` → `OFFER` / `REJECTED`
 - Applications are listed soonest-deadline first
@@ -40,6 +41,7 @@ All `/api/applications` endpoints need a logged-in user (session cookie).
 | POST | `/api/auth/login` | Log in (form fields: `email`, `password`) |
 | POST | `/api/auth/logout` | Log out |
 | GET | `/api/auth/me` | The logged-in user |
+| POST | `/api/reminders/send-now` | Email me my "Not applied" deadlines in the next 7 days |
 
 
 | Method | Endpoint | Description |
@@ -77,6 +79,13 @@ Allowed `type` values: `BURSARY`, `INTERNSHIP`, `GRADUATE_PROGRAMME`, `VACATION_
    ```
 4. Open `http://localhost:8080`, sign up and log in.
 
+**Email reminders (optional):** create a file called `local.properties` in the project folder (it is git-ignored) with a Gmail address and a Gmail [app password](https://myaccount.google.com/apppasswords):
+
+```properties
+spring.mail.username=you@gmail.com
+spring.mail.password=your16letterapppassword
+```
+
 The table is created automatically on first start.
 
 ## Running the tests
@@ -92,6 +101,7 @@ The controller tests use Mockito, so they don't need the database. The applicati
 ```
 src/main/java/com/mutshidzi/apptrack/
 ├── ApptrackApplication.java          # app entry point
+├── reminder/                         # daily deadline emails (scheduled job)
 ├── security/                         # login rules, password hashing
 ├── user/                             # accounts, sign-up endpoint
 └── tracker/
@@ -109,7 +119,7 @@ src/main/java/com/mutshidzi/apptrack/
 - [x] Simple web dashboard
 - [ ] React frontend: list, add, edit, change status
 - [ ] Dashboard: counts per status, next 5 deadlines
-- [ ] Email reminders 7 days and 1 day before a deadline
+- [x] Email reminders 7 days and 1 day before a deadline
 - [ ] Deploy to AWS (Elastic Beanstalk + RDS)
 
 ## Author
